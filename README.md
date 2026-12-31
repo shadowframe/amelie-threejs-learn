@@ -1,6 +1,6 @@
 # amelie
 
-A small Three.js demo: a purple cube rotating on a grid, rendered with Vite and TypeScript.
+A small Three.js demo: a WASD-controlled cube with a purple front face, rendered with Vite and TypeScript.
 
 ## Run
 
@@ -23,6 +23,7 @@ npm run preview
 | File | Purpose |
 | --- | --- |
 | `src/main.ts` | Scene, camera, renderer, cube, grid, lights |
+| `doc/02_MOVEMENT.md` | WASD turning and walking behavior |
 | `src/counter.ts` | Unused Vite template snippet |
 
 ## Stack
