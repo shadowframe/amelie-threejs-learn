@@ -21,7 +21,7 @@ export class FollowCamera {
   private distanceFraction = 1;
 
   constructor(target: Object3D, world: SuburbanWorld, aspect: number) {
-    this.view = new PerspectiveCamera(75, aspect, 0.1, 1000);
+    this.view = new PerspectiveCamera(60, aspect, 0.1, 1000);
     this.target = target;
     this.world = world;
     this.focus = target.position.clone();

@@ -27,7 +27,9 @@ npm run preview
 | `src/amelie.ts` | Player movement, sprinting, and jumping |
 | `src/amelie-model.ts` | Character model and animation transitions |
 | `src/follow-camera.ts` | Camera follow, orbit, and recentering |
-| `src/suburban-world.ts` | World setup, asset placement, and obstacle registration |
+| `src/worlds/` | Editable ASCII maps and settings for the suburb and park |
+| `src/world-grid.ts` | Grid symbols, spawn, and path connections |
+| `src/suburban-world.ts` | Builds the configured world and registers obstacles |
 | `src/city-collision.ts` | Player collision and camera obstruction checks |
 | `src/kenney-loader.ts` | Kenney GLB loader with per-pack texture resolution |
 | `doc/02_MOVEMENT.md` | Controls and movement behavior |

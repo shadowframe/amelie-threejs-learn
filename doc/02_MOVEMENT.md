@@ -11,8 +11,13 @@ Amelie ist `character-female-f` aus Kenneys Mini Characters. Das GLB-Modell und 
 | `A` | Nach links drehen |
 | `D` | Nach rechts drehen |
 | `Shift` + `W` | Sprinten |
+| `Leertaste` | Springen |
 
 `A` und `D` steuern Amelies Drehung auf der Y-Achse; sie bewegen sie nicht seitwärts. Die Links-/Rechtslenkung im Stand und bei `W` ist korrigiert; die bisherige Rückwärtslenkung mit `S` bleibt unverändert. Beim Drehen auf der Stelle spielt `walk`, damit die Bewegung nicht statisch wirkt.
+
+## Touch
+
+Links steuert ein virtueller Bewegungsstick Amelie; rechts befinden sich Sprint- und Sprungtaste. Durch Wischen auf der rechten Bildschirmhälfte lässt sich die Kamera drehen und neigen. Im Menü (`M`, `?` oder Touch-Menü) kann die Touchsteuerung ein- und ausgeblendet werden.
 
 ## Physischer Joystick oder Gamepad
 
@@ -27,8 +32,9 @@ Bei Standard-Gamepads gilt:
 | `A` (untere Aktionstaste auf Xbox-Controllern) + vorwärts | Sprinten |
 | Rechter Stick | Kamera um Amelie drehen und neigen |
 | Rechten Stick drücken (`R3`) | Kamera sanft hinter Amelie zentrieren |
+| Menü-/Starttaste (oft `≡`) | Menü öffnen / schließen |
 
-WASD und `Shift` bleiben verfügbar.
+WASD, `Shift` und `Leertaste` bleiben verfügbar. Mit `M`, `?` oder der Menü-/Starttaste lässt sich das Menü öffnen. Im Menü navigiert das Steuerkreuz oder der linke Stick, `A` wählt aus und `B` schließt es.
 
 ## Animationen und Modell
 
@@ -38,9 +44,21 @@ Ein Druck auf Gamepad-`X` startet am Boden einen Sprung mit dem `jump`-Clip. Ame
 
 Die Kenney-GLBs verweisen auf `Textures/colormap.png`. Separate `THREE.LoadingManager` leiten die relative Textur-URL jeweils auf die passende von Vite aufgelöste Textur um. Amelie wird anhand ihrer Bounding Box auf die Bodenhöhe `Y = 0` gesetzt.
 
-## Vorstadt-Testblock
+## Spielwelt bearbeiten
 
-Der erste Block enthält `building-type-a` und `building-type-t`, Wegsegmente (`path-long`, `path-short`) und je zwei kleine sowie große Bäume. Alle Stadtmodelle sind gegenüber der vorherigen Fassung viermal größer skaliert; der City-Root behält Faktor `2.2`, jedes Modell erhält zusätzlich Faktor `4`. Eine Grasfläche ersetzt das Debug-Grid; die Wegstücke verbinden die Hausfronten über einen Querverband. Das Kit enthält keine eigenen Straßen- oder Kreuzungsmodelle.
+Das Layout steht in [`src/worlds/suburb.ts`](../src/worlds/suburb.ts). Jede Zeile ist eine Reihe von Kacheln; alle Zeilen müssen gleich lang sein. Die Karte läuft von oben nach unten, Häuser zeigen zur unteren Kartenkante.
+
+| Zeichen | Inhalt |
+| --- | --- |
+| `.` | Gras |
+| `h` / `H` | Kleines / großes Haus |
+| `t` / `T` | Kleiner / großer Baum |
+| `#` | Weg; benachbarte Kacheln bestimmen Ausrichtung, Ecken und Kreuzungen |
+| `^` / `>` / `v` / `<` | Amelies Startpunkt und Blickrichtung; genau ein Pfeil pro Karte |
+
+Ein Haus steht mit der Vorderkante am unteren Rand seiner Kachel und ragt nach oben über weitere Kacheln. Lass dort entsprechend Platz. Ein Hausweg beginnt mit `#` direkt unter dem Haus. Haus- und Baumkollisionen ziehen beim Umplatzieren automatisch mit.
+
+Die Weltkonfiguration enthält auch Zellgröße, Gesamtmaßstab, Drehung und Farben. [`src/worlds/park.ts`](../src/worlds/park.ts) ist ein zweites Beispiel. Um den Park zu laden, ändere in `src/main.ts` beim Import von `worldConfig` nur `./worlds/suburb` zu `./worlds/park`. Eigene Welten legst du als Kopie einer solchen Datei in `src/worlds/` an.
 
 ## Steuerung
 

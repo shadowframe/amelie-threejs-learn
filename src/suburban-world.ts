@@ -1,9 +1,11 @@
 import {
   AmbientLight,
   Box3,
+  BoxGeometry,
   Color,
   DirectionalLight,
   Group,
+  MathUtils,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
@@ -13,6 +15,7 @@ import {
 } from "three";
 import { createCityCollision, type CityCollision } from "./city-collision";
 import { createKenneyLoader } from "./kenney-loader";
+import { parseWorldGrid, type WorldConfig, type WorldGrid, type WorldTile } from "./world-grid";
 
 const colormapUrl = new URL(
   "../assets/kenney_city-kit-suburban_20/Models/GLB format/Textures/colormap.png",
@@ -27,11 +30,7 @@ const assets = {
     "../assets/kenney_city-kit-suburban_20/Models/GLB format/building-type-t.glb",
     import.meta.url,
   ).href,
-  pathLong: new URL(
-    "../assets/kenney_city-kit-suburban_20/Models/GLB format/path-long.glb",
-    import.meta.url,
-  ).href,
-  pathShort: new URL(
+  path: new URL(
     "../assets/kenney_city-kit-suburban_20/Models/GLB format/path-short.glb",
     import.meta.url,
   ).href,
@@ -45,24 +44,53 @@ const assets = {
   ).href,
 };
 
-const cityYaw = Math.atan2(3, 4);
-const cityScale = 2.2;
 const houseScale = 4;
-const pathScale = 4;
 const treeScale = 4;
-const houseFrontZ = -5.3;
+const pathModelWidth = 0.2;
+const pathModelHeight = 0.01;
+type ModelAsset = keyof typeof assets;
+
+const modelForTile = {
+  houseSmall: "houseSmall",
+  houseLarge: "houseLarge",
+  treeSmall: "treeSmall",
+  treeLarge: "treeLarge",
+  pathVertical: "path",
+  pathHorizontal: "path",
+} as const satisfies Record<Exclude<WorldTile["kind"], "pathJunction">, ModelAsset>;
 
 export class SuburbanWorld {
-  readonly spawnYaw = cityYaw - Math.PI;
+  readonly spawnYaw: number;
   private readonly block = new Group();
   private readonly collision: CityCollision;
+  private readonly layout: WorldGrid;
+  private readonly cellSize: number;
   private loaded = false;
 
-  constructor(scene: Scene, playerRadius: number) {
-    scene.background = new Color("#b7d2e2");
+  constructor(scene: Scene, config: WorldConfig, playerRadius: number) {
+    if (
+      !Number.isFinite(config.cellSize) || config.cellSize <= 0 ||
+      !Number.isFinite(config.scale) || config.scale <= 0
+    ) {
+      throw new Error("World cell size and scale must be positive finite numbers.");
+    }
+    const layout = parseWorldGrid(config.grid);
+    const cityYaw = MathUtils.degToRad(config.rotationDegrees);
+    this.layout = layout;
+    this.cellSize = config.cellSize;
+    this.spawnYaw = cityYaw + layout.spawn.yaw;
+
+    const halfGrid = Math.max(
+      layout.spawn.column,
+      layout.width - 1 - layout.spawn.column,
+      layout.spawn.row,
+      layout.height - 1 - layout.spawn.row,
+    );
+    const groundSize = Math.max(100, 2 * config.scale * (halfGrid * this.cellSize + 6));
+    scene.background = new Color(config.skyColor);
     const ground = new Mesh(
-      new PlaneGeometry(100, 100),
-      new MeshStandardMaterial({ color: "#6d855f", roughness: 1 }),
+      new PlaneGeometry(groundSize, groundSize),
+      new MeshStandardMaterial({ color: config.groundColor, roughness: 1 }),
     );
     ground.name = "Suburban grass";
     ground.rotation.x = -Math.PI / 2;
@@ -73,8 +101,8 @@ export class SuburbanWorld {
     light.position.set(3, 5, 2);
     scene.add(light);
 
-    this.block.name = "Kenney suburban test block";
-    this.block.scale.setScalar(cityScale);
+    this.block.name = config.name;
+    this.block.scale.setScalar(config.scale);
     this.block.rotation.y = cityYaw;
     scene.add(this.block);
     this.block.updateMatrixWorld();
@@ -95,39 +123,56 @@ export class SuburbanWorld {
 
   async load() {
     const loader = createKenneyLoader(colormapUrl);
-    const [houseSmall, houseLarge, pathLong, pathShort, treeSmall, treeLarge] =
-      await Promise.all([
-        loader.loadAsync(assets.houseSmall),
-        loader.loadAsync(assets.houseLarge),
-        loader.loadAsync(assets.pathLong),
-        loader.loadAsync(assets.pathShort),
-        loader.loadAsync(assets.treeSmall),
-        loader.loadAsync(assets.treeLarge),
-      ]);
-
-    this.addHouse(houseSmall.scene, -3.1);
-    this.addHouse(houseLarge.scene, 3.1);
-    for (const x of [-3.1, 3.1]) {
-      this.addModel(pathShort.scene, x, houseFrontZ + 0.4, pathScale);
-      for (const offset of [1.6, 3.2, 4.8]) {
-        this.addModel(pathLong.scene, x, houseFrontZ + offset, pathScale);
+    const requests = new Map<ModelAsset, Promise<Object3D>>();
+    const { tiles, spawn } = this.layout;
+    for (const { kind } of tiles) {
+      if (kind === "pathJunction") continue;
+      const asset = modelForTile[kind];
+      if (!requests.has(asset)) {
+        requests.set(asset, loader.loadAsync(assets[asset]).then((gltf) => gltf.scene));
       }
     }
-    for (let segment = 0; segment < 4; segment += 1) {
-      this.addModel(
-        pathLong.scene,
-        -2.4 + segment * 1.6,
-        houseFrontZ + 5.6,
-        pathScale,
-        Math.PI / 2,
-      );
-    }
+    const models = new Map(
+      await Promise.all(Array.from(requests, async ([asset, source]) => [asset, await source] as const)),
+    );
 
-    this.addTree(treeLarge.scene, -6.2, -7.7);
-    this.addTree(treeLarge.scene, 6.2, -7.7);
-    this.addTree(treeSmall.scene, -6.2, -4.8);
-    this.addTree(treeSmall.scene, 6.2, -4.8);
+    const pathScale = this.cellSize / pathModelWidth;
+    let junction: Mesh | undefined;
+    for (const { column, row, kind } of tiles) {
+      const x = (column - spawn.column) * this.cellSize;
+      const z = (row - spawn.row) * this.cellSize;
+      if (kind === "pathJunction") {
+        junction ??= this.createJunction(pathScale);
+        this.addModel(junction, x, z, 1);
+        continue;
+      }
+
+      // Every non-junction tile's model was loaded above.
+      const source = models.get(modelForTile[kind])!;
+      switch (kind) {
+        case "houseSmall":
+        case "houseLarge":
+          this.addHouse(source, x, z + this.cellSize / 2);
+          break;
+        case "treeSmall":
+        case "treeLarge":
+          this.addTree(source, x, z);
+          break;
+        case "pathVertical":
+        case "pathHorizontal":
+          this.addModel(source, x, z, pathScale, kind === "pathHorizontal" ? Math.PI / 2 : 0);
+          break;
+      }
+    }
     this.loaded = true;
+  }
+
+  private createJunction(pathScale: number) {
+    const height = pathScale * pathModelHeight;
+    return new Mesh(
+      new BoxGeometry(this.cellSize, height, this.cellSize).translate(0, height / 2, 0),
+      new MeshStandardMaterial({ color: "#787d95" }),
+    );
   }
 
   private addModel(source: Object3D, x: number, z: number, scale: number, yaw = 0) {
@@ -138,11 +183,11 @@ export class SuburbanWorld {
     this.block.add(instance);
   }
 
-  private addHouse(source: Object3D, x: number) {
+  private addHouse(source: Object3D, x: number, frontZ: number) {
     const instance = source.clone(true);
     instance.scale.setScalar(houseScale);
     const bounds = new Box3().setFromObject(instance);
-    instance.position.set(x, 0, houseFrontZ - bounds.max.z);
+    instance.position.set(x, 0, frontZ - bounds.max.z);
     this.collision.addObstacle(bounds.translate(instance.position), true);
     this.block.add(instance);
   }
